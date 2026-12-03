@@ -22,3 +22,7 @@ lcov.info
 # macOS
 .DS_Store
 .claude/
+
+# Small solver outputs kept as test fixtures
+!crates/*/tests/fixtures/*.frd
+!crates/*/tests/fixtures/*.dat
