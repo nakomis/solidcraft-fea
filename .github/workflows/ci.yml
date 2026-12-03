@@ -54,9 +54,9 @@ jobs:
           mkdir -p "$RUNNER_TEMP/solidcraft"
           cd "$RUNNER_TEMP/solidcraft"
           gh release download "v$SOLIDCRAFT_VERSION" -R tangency-labs/solidcraft \
-            -p "solidcraft-$SOLIDCRAFT_VERSION-linux-x86_64.tar.gz" -p SHA256SUMS.txt
-          grep "linux-x86_64.tar.gz" SHA256SUMS.txt | sha256sum -c -
-          tar -xzf "solidcraft-$SOLIDCRAFT_VERSION-linux-x86_64.tar.gz"
+            -p "solidcraft-cli-$SOLIDCRAFT_VERSION-linux-x86_64.tar.gz" -p SHA256SUMS.txt
+          grep " solidcraft-cli-$SOLIDCRAFT_VERSION-linux-x86_64.tar.gz" SHA256SUMS.txt | sha256sum -c -
+          tar -xzf "solidcraft-cli-$SOLIDCRAFT_VERSION-linux-x86_64.tar.gz"
           cli="$(find "$PWD" -type f -name solidcraft-cli | head -1)"
           test -x "$cli"
           echo "SOLIDCRAFT_CLI=$cli" >> "$GITHUB_ENV"
