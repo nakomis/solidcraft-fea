@@ -1,0 +1,23 @@
+# Rust
+/target/
+**/target/
+**/*.rs.bk
+
+# Built plugin components (CI builds them for releases)
+*.wasm
+dist/
+
+# Throw-away designs and local results
+play/
+*.frd
+*.dat
+
+# Planning
+PLAN.md
+
+# Coverage
+coverage/
+lcov.info
+
+# macOS
+.DS_Store
