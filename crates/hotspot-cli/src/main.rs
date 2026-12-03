@@ -1,7 +1,9 @@
-//! `hotspot`: turns FEA results into heat-map files SolidCraft inserts, and (later) runs the
-//! analysis. The work is in the library crates; this is argument handling and files.
+//! `hotspot`: runs an analysis from a study (`hotspot solve`) and turns FEA results into
+//! heat-map files SolidCraft inserts (`hotspot map`). The work is in the library crates; this
+//! is argument handling and files.
 
 mod map_cmd;
+mod solve_cmd;
 
 use clap::{Parser, Subcommand};
 use std::process::ExitCode;
@@ -21,12 +23,15 @@ struct Cli {
 enum Command {
     /// Build heat maps from a run's results (a CalculiX run folder or its .frd file).
     Map(map_cmd::MapArgs),
+    /// Run a study: mesh it with Gmsh, solve it with CalculiX, summarise it and build the maps.
+    Solve(solve_cmd::SolveArgs),
 }
 
 fn main() -> ExitCode {
     let cli = Cli::parse();
     let result = match cli.command {
         Command::Map(args) => map_cmd::run(&args),
+        Command::Solve(args) => solve_cmd::run(&args),
     };
     match result {
         Ok(summary) => {

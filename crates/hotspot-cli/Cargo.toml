@@ -1,6 +1,6 @@
 [package]
 name = "hotspot-cli"
-description = "Hotspot's command line: turn FEA results into heat maps for SolidCraft (and, later, run the analysis)"
+description = "Hotspot's command line: turn FEA results into heat maps for SolidCraft and run the analysis"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
@@ -13,6 +13,8 @@ path = "src/main.rs"
 [dependencies]
 hotspot-core = { path = "../hotspot-core" }
 hotspot-frd = { path = "../hotspot-frd" }
+hotspot-solve = { path = "../hotspot-solve" }
+hotspot-study = { path = "../hotspot-study" }
 clap = { version = "4", features = ["derive"] }
 serde_json.workspace = true
 

@@ -1,0 +1,20 @@
+[package]
+name = "hotspot-solve"
+description = "Runs Hotspot studies with external FEA engines (Gmsh + CalculiX first), launched as processes"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[dependencies]
+hotspot-core = { path = "../hotspot-core" }
+hotspot-frd = { path = "../hotspot-frd" }
+hotspot-study = { path = "../hotspot-study" }
+serde.workspace = true
+serde_json.workspace = true
+
+[dev-dependencies]
+tempfile = "3"
+
+[lints]
+workspace = true

@@ -1,0 +1,91 @@
+{
+  "hotspot_study": 1,
+  "name": "v8r90_carpet0.5_front",
+  "description": "Cat-pole collar v8r90 under a pine shelf, 5 mm of carpet (E 0.5 MPa) between collar and pole, Chi landing (206 N) at the shelf's front edge. Reproduces cat-pole/fea/scripts/collar_fea.py with COLLAR_STEP=collar_v8r90.step WALL_GAP=110 LOAD_FROM_WALL=180 CARPET_T=5 CARPET_E=0.5.",
+  "units": "mm_n_mpa",
+  "parts": [
+    {
+      "name": "board",
+      "material": { "name": "Pine", "youngs_modulus": 10000, "poisson_ratio": 0.35, "density": 500 },
+      "geometry": [
+        { "type": "box", "corner": [-180, -65, 600], "size": [120, 215, 10] },
+        { "type": "box", "corner": [-180, 150, 570], "size": [120, 15, 150] }
+      ]
+    },
+    {
+      "name": "collar",
+      "material": { "name": "PETG", "youngs_modulus": 2000, "poisson_ratio": 0.38, "density": 1270 },
+      "geometry": [
+        { "type": "step", "path": "../../../cat-pole/print/variants/collar_v8r90.step" }
+      ]
+    },
+    {
+      "name": "carpet",
+      "material": { "name": "Carpet", "youngs_modulus": 0.5, "poisson_ratio": 0.2, "density": 300 },
+      "geometry": [
+        { "type": "tube", "base": [0, 0, 510], "axis": [0, 0, 90], "outer_radius": 55, "inner_radius": 50 }
+      ],
+      "mesh_size": 2.5
+    }
+  ],
+  "imprints": [
+    { "type": "rectangle", "name": "paws", "centre": [-120, -15, 610], "normal": "z", "size": [100, 100] },
+    { "type": "rectangle", "name": "screw_left", "centre": [-150, 165, 690], "normal": "y", "size": [12, 12] },
+    { "type": "rectangle", "name": "screw_right", "centre": [-90, 165, 690], "normal": "y", "size": [12, 12] }
+  ],
+  "supports": [
+    {
+      "name": "screws",
+      "target": { "faces": [
+        { "type": "imprint", "name": "screw_left" },
+        { "type": "imprint", "name": "screw_right" }
+      ] },
+      "kind": { "type": "fixed" }
+    },
+    {
+      "name": "tube",
+      "target": { "faces": [
+        { "type": "cylinder", "origin": [0, 0, 0], "axis": [0, 0, 1], "radius": 50 }
+      ] },
+      "kind": { "type": "fixed" }
+    },
+    {
+      "name": "wall_bottom",
+      "target": { "edges": [
+        { "type": "in_box", "bounds": { "min": [-180, 165, 570], "max": [-60, 165, 570] }, "length": 120 }
+      ] },
+      "kind": { "type": "displacement", "displacement": [null, 0, null] }
+    }
+  ],
+  "loads": [
+    {
+      "type": "force",
+      "name": "cat",
+      "faces": [ { "type": "imprint", "name": "paws" } ],
+      "force": [0, 0, -206]
+    }
+  ],
+  "mesh": { "max_size": 6, "min_size": 1, "order": 2 },
+  "outputs": {
+    "peaks": [
+      {
+        "name": "collar_p1_max_away_from_bore", "part": "collar", "quantity": "max_principal", "extreme": "max",
+        "outside": [ { "type": "cylinder", "origin": [0, 0, 0], "axis": [0, 0, 1], "radius": 57 } ]
+      },
+      {
+        "name": "collar_vm_max_away_from_bore", "part": "collar", "quantity": "von_mises", "extreme": "max",
+        "outside": [ { "type": "cylinder", "origin": [0, 0, 0], "axis": [0, 0, 1], "radius": 57 } ]
+      },
+      {
+        "name": "collar_p1_max_clean", "part": "collar", "quantity": "max_principal", "extreme": "max",
+        "inside": [ { "type": "box", "bounds": { "max": [null, null, 599] } } ],
+        "outside": [ { "type": "cylinder", "origin": [0, 0, 0], "axis": [0, 0, 1], "radius": 57 } ]
+      },
+      {
+        "name": "collar_vm_max_clean", "part": "collar", "quantity": "von_mises", "extreme": "max",
+        "inside": [ { "type": "box", "bounds": { "max": [null, null, 599] } } ],
+        "outside": [ { "type": "cylinder", "origin": [0, 0, 0], "axis": [0, 0, 1], "radius": 57 } ]
+      }
+    ]
+  }
+}

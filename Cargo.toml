@@ -1,8 +1,8 @@
 [workspace]
 resolver = "3"
-members = ["crates/hotspot-core", "crates/hotspot-frd", "crates/hotspot-cli", "plugin/hotspot-src"]
+members = ["crates/hotspot-core", "crates/hotspot-frd", "crates/hotspot-study", "crates/hotspot-solve", "crates/hotspot-cli", "plugin/hotspot-src"]
 # The plugin only builds for wasm32-unknown-unknown; native commands cover the libraries.
-default-members = ["crates/hotspot-core", "crates/hotspot-frd", "crates/hotspot-cli", "plugin/hotspot-src"]
+default-members = ["crates/hotspot-core", "crates/hotspot-frd", "crates/hotspot-study", "crates/hotspot-solve", "crates/hotspot-cli", "plugin/hotspot-src"]
 
 [workspace.package]
 version = "0.1.0"
@@ -11,6 +11,7 @@ license = "MIT OR Apache-2.0"
 repository = "https://github.com/nakomis/solidcraft-fea"
 
 [workspace.dependencies]
+serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 
 # SolidCraft's house rules (tangency-labs/solidcraft Cargo.toml and CONTRIBUTING.md).

@@ -1,0 +1,42 @@
+{
+  "hotspot_study": 1,
+  "name": "tiny",
+  "description": "A small cantilever with a bonded pad on top, pressed on an imprinted patch. Fixture for the CalculiX engine's tests; its mesh.inp, analysis.frd and analysis.dat were written by Gmsh 4.15 and CalculiX 2.23 running it.",
+  "parts": [
+    {
+      "name": "beam",
+      "material": { "name": "Pine", "youngs_modulus": 10000, "poisson_ratio": 0.35, "density": 500 },
+      "geometry": [ { "type": "box", "corner": [0, 0, 0], "size": [40, 10, 10] } ]
+    },
+    {
+      "name": "pad",
+      "material": { "name": "PETG", "youngs_modulus": 2000, "poisson_ratio": 0.38, "density": 1270 },
+      "geometry": [ { "type": "box", "corner": [30, 0, 10], "size": [10, 10, 4] } ]
+    }
+  ],
+  "imprints": [
+    { "type": "rectangle", "name": "press", "centre": [35, 5, 14], "normal": "z", "size": [6, 6] }
+  ],
+  "supports": [
+    {
+      "name": "wall",
+      "target": { "faces": [ { "type": "plane", "axis": "x", "at": 0 } ] },
+      "kind": { "type": "fixed" }
+    },
+    {
+      "name": "prop",
+      "target": { "edges": [ { "type": "in_box", "bounds": { "min": [40, 0, 0], "max": [40, 10, 0] } } ] },
+      "kind": { "type": "displacement", "displacement": [null, null, 0] }
+    }
+  ],
+  "loads": [
+    { "type": "force", "name": "press", "faces": [ { "type": "imprint", "name": "press" } ], "force": [0, 0, -100] }
+  ],
+  "mesh": { "max_size": 8, "min_size": 2, "order": 2 },
+  "outputs": {
+    "peaks": [
+      { "name": "beam_vm_near_wall", "part": "beam", "quantity": "von_mises", "extreme": "max",
+        "inside": [ { "type": "box", "bounds": { "max": [5, null, null] } } ] }
+    ]
+  }
+}

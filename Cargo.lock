@@ -177,6 +177,8 @@ dependencies = [
  "clap",
  "hotspot-core",
  "hotspot-frd",
+ "hotspot-solve",
+ "hotspot-study",
  "serde_json",
  "tempfile",
 ]
@@ -196,12 +198,32 @@ dependencies = [
 ]
 
 [[package]]
+name = "hotspot-solve"
+version = "0.1.0"
+dependencies = [
+ "hotspot-core",
+ "hotspot-frd",
+ "hotspot-study",
+ "serde",
+ "serde_json",
+ "tempfile",
+]
+
+[[package]]
 name = "hotspot-src"
 version = "0.1.0"
 dependencies = [
  "hotspot-core",
  "serde_json",
  "wit-bindgen",
+]
+
+[[package]]
+name = "hotspot-study"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "serde_json",
 ]
 
 [[package]]
@@ -347,6 +369,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "4148590afebada386688f18773da617792bf2ef03ffc1e4cbd2b1d45b023e0ba"
 dependencies = [
  "serde_core",
+ "serde_derive",
 ]
 
 [[package]]
