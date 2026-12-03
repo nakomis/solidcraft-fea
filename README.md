@@ -1,5 +1,7 @@
 # solidcraft-fea — Hotspot: FEA results as heat maps on your SolidCraft design
 
+<img src="docs/logo.png" alt="Hotspot logo" width="200" align="right"/>
+
 ## Support
 
 If you find this useful, please consider buying me a coffee:

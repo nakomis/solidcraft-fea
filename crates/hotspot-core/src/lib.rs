@@ -1,0 +1,11 @@
+//! Hotspot's engine-neutral core: coloured meshes and the files SolidCraft can insert.
+//!
+//! This crate knows nothing about any FEA engine or about SolidCraft's plugin interface, so it
+//! builds and tests natively. See `docs/architecture/engines.md`.
+
+pub mod gltf;
+pub mod mesh;
+pub mod ply;
+pub mod samples;
+
+pub use mesh::{ColouredMesh, MeshError, Rgb};

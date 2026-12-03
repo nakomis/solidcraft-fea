@@ -1,0 +1,29 @@
+[package]
+name = "hotspot-src"
+description = "Hotspot: a SolidCraft plugin that shows FEA results as heat maps"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+hotspot-core = { path = "../../crates/hotspot-core" }
+serde_json.workspace = true
+wit-bindgen = "0.63"
+
+# The workspace's lints, except `unsafe_code`: `deny` rather than `forbid`, so the generated
+# bindings module alone can allow it.
+[lints.rust]
+unsafe_code = "deny"
+
+[lints.clippy]
+dbg_macro = "warn"
+todo = "warn"
+print_stderr = "deny"
+unwrap_used = "deny"
+expect_used = "deny"
+panic = "deny"
+indexing_slicing = "deny"

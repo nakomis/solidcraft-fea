@@ -1,0 +1,32 @@
+[workspace]
+resolver = "3"
+members = ["crates/hotspot-core", "plugin/hotspot-src"]
+# The plugin only builds for wasm32-unknown-unknown; native commands cover the libraries.
+default-members = ["crates/hotspot-core", "plugin/hotspot-src"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+license = "MIT OR Apache-2.0"
+repository = "https://github.com/nakomis/solidcraft-fea"
+
+[workspace.dependencies]
+serde_json = "1"
+
+# SolidCraft's house rules (tangency-labs/solidcraft Cargo.toml and CONTRIBUTING.md).
+[workspace.lints.rust]
+unsafe_code = "forbid"
+
+[workspace.lints.clippy]
+dbg_macro = "warn"
+todo = "warn"
+print_stderr = "deny"
+unwrap_used = "deny"
+expect_used = "deny"
+panic = "deny"
+indexing_slicing = "deny"
+
+[profile.release]
+opt-level = "s"
+lto = true
+strip = true
