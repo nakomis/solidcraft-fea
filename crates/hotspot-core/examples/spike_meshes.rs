@@ -34,7 +34,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         ],
         triangles: vec![[0, 1, 2]],
         vertex_colours: Some(vec![RED, GREEN, BLUE]),
-        vertex_values: None,
+        vertex_values: Vec::new(),
         base_colour: [0.8, 0.8, 0.8],
     };
     std::fs::write(out.join("triangle.glb"), write_glb(&[triangle])?)?;
@@ -46,7 +46,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         .collect();
     std::fs::write(out.join("bands.glb"), write_glb(&bands)?)?;
 
-    std::fs::write(out.join("ramp.ply"), write_ply(&ramp(), "stress")?)?;
+    std::fs::write(out.join("ramp.ply"), write_ply(&ramp())?)?;
     eprintln!(
         "wrote triangle.glb, bands.glb and ramp.ply to {}",
         out.display()
@@ -82,7 +82,7 @@ fn ramp() -> ColouredMesh {
         positions_mm,
         triangles,
         vertex_colours: Some(colours),
-        vertex_values: Some(values),
+        vertex_values: vec![("stress".into(), values)],
         base_colour: [0.5; 3],
     }
 }

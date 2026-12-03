@@ -1,0 +1,8 @@
+{
+  "entry": "show",
+  "params": {"run_name": "sample", "quantity": "von_mises", "parts": "slab"},
+  "grants": {"command_groups": ["file"], "folders": [{"name": "runs", "read": true, "write": true, "from": "runs"}]},
+  "expect": {
+    "reply": {"result": {"shown": ["Hotspot: sample SLAB (von Mises stress)"]}}
+  }
+}

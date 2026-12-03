@@ -2,7 +2,7 @@
 
 use std::fmt;
 
-/// A linear RGB colour, each channel 0 to 1.
+/// An sRGB colour, each channel 0 to 1 (as people pick colours; writers convert as their format needs).
 pub type Rgb = [f32; 3];
 
 /// One triangle mesh: one mesh body once inserted.
@@ -16,8 +16,8 @@ pub struct ColouredMesh {
     pub triangles: Vec<[u32; 3]>,
     /// One colour per vertex, for a smooth map. `None` paints the whole mesh `base_colour`.
     pub vertex_colours: Option<Vec<Rgb>>,
-    /// One value per vertex (the plotted quantity), for formats that can carry it.
-    pub vertex_values: Option<Vec<f32>>,
+    /// Named per-vertex values (`von_mises`, `displacement`…), for formats that carry them.
+    pub vertex_values: Vec<(String, Vec<f32>)>,
     /// The mesh's single colour, used as its material or appearance.
     pub base_colour: Rgb,
 }
@@ -128,7 +128,7 @@ impl ColouredMesh {
                 });
             }
         }
-        if let Some(values) = &self.vertex_values {
+        for (_, values) in &self.vertex_values {
             if values.len() != vertices {
                 return Err(MeshError::LengthMismatch {
                     mesh: mesh(),
@@ -176,7 +176,7 @@ pub(crate) mod tests {
             positions_mm: vec![[0.0, 0.0, 0.0], [10.0, 0.0, 0.0], [0.0, 10.0, 5.0]],
             triangles: vec![[0, 1, 2]],
             vertex_colours: Some(vec![[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]]),
-            vertex_values: Some(vec![0.0, 1.0, 2.0]),
+            vertex_values: vec![("stress".into(), vec![0.0, 1.0, 2.0])],
             base_colour: [0.5, 0.5, 0.5],
         }
     }

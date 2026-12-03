@@ -4,8 +4,13 @@
 //! builds and tests natively. See `docs/architecture/engines.md`.
 
 pub mod gltf;
+pub mod map;
 pub mod mesh;
+pub mod model;
 pub mod ply;
+pub mod quantities;
 pub mod samples;
+pub mod show;
+pub mod surface;
 
 pub use mesh::{ColouredMesh, MeshError, Rgb};

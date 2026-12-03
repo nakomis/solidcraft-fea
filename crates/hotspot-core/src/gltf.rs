@@ -78,7 +78,7 @@ pub fn write_glb(meshes: &[ColouredMesh]) -> Result<Vec<u8>, MeshError> {
             ELEMENT_ARRAY_BUFFER,
         );
 
-        let [r, g, b] = mesh.base_colour;
+        let [r, g, b] = mesh.base_colour.map(srgb_to_linear);
         materials.push(json!({
             "name": mesh.name,
             "pbrMetallicRoughness": { "baseColorFactor": [r, g, b, 1.0], "metallicFactor": 0.0, "roughnessFactor": 0.8 },
@@ -148,6 +148,16 @@ fn push_accessor(
     }
     accessors.push(Value::Object(accessor));
     accessors.len() - 1
+}
+
+/// glTF colours are linear; Hotspot's are sRGB.
+fn srgb_to_linear(c: f32) -> f32 {
+    let c = c.clamp(0.0, 1.0);
+    if c <= 0.04045 {
+        c / 12.92
+    } else {
+        ((c + 0.055) / 1.055).powf(2.4)
+    }
 }
 
 fn pad_to_four(bytes: &mut Vec<u8>, with: u8) {
