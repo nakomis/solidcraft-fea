@@ -1,0 +1,6 @@
+{
+  "entry": "show",
+  "params": {"run_name": "missing"},
+  "grants": {"command_groups": ["file"], "folders": [{"name": "runs", "read": true, "write": true, "from": "runs"}]},
+  "expect": {"error": "invalid_input"}
+}

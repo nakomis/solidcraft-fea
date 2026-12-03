@@ -2,27 +2,43 @@
   "id": "hotspot",
   "name": "Hotspot",
   "version": "0.1.0",
-  "description": "Shows FEA results as a colour map on the design.",
+  "description": "Shows FEA results as a colour map on the design. Prepare a run's maps with `hotspot map` first.",
+  "updates": {"github": "nakomis/solidcraft-fea"},
   "capabilities": ["commands@0.2", "folders@0.1"],
   "runtime": {
     "module": "hotspot.wasm",
-    "commands": ["file.insert_mesh"],
+    "commands": ["pointcloud.insert", "file.insert_mesh"],
     "permissions": {
       "command_groups": ["file"],
       "files": [
-        {"name": "maps", "read": true, "write": true},
-        {"name": "runs", "read": true}
+        {"name": "runs", "read": true, "write": true}
       ]
     },
     "entries": [{
-      "name": "spike",
+      "name": "show",
       "effect": "edit",
-      "input_schema": {"type": "object", "properties": {
-        "run": {"type": "string", "title": "FEA run folder", "format": "directory", "x-solidcraft-grant": "read"},
-        "insert": {"type": "boolean", "title": "Insert the test mesh", "default": true}
+      "input_schema": {"type": "object", "title": "Show FEA Results", "properties": {
+        "run": {"type": "string", "title": "Results folder", "format": "directory", "x-solidcraft-grant": "read",
+                "description": "A run folder that `hotspot map` or `hotspot solve` has written a hotspot folder into. It must be inside the runs folder you approved for Hotspot."},
+        "run_name": {"type": "string", "title": "…or run name", "default": "", "description": "Instead of browsing: the run's folder inside the runs folder you approved, such as v8r90_carpet0.5_front."},
+        "quantity": {"type": "string", "title": "Show", "default": "max_principal", "oneOf": [
+          {"const": "max_principal", "title": "Max principal stress"},
+          {"const": "von_mises", "title": "Von Mises stress"},
+          {"const": "min_principal", "title": "Min principal stress"},
+          {"const": "displacement", "title": "Displacement"},
+          {"const": "displacement_z", "title": "Vertical displacement"}
+        ]},
+        "parts": {"type": "string", "title": "Parts", "default": "", "description": "Part names separated by commas, such as PETG; leave empty for every part."},
+        "style": {"type": "string", "title": "Style", "default": "smooth", "oneOf": [
+          {"const": "smooth", "title": "Smooth (point cloud; change quantity and range afterwards)"},
+          {"const": "banded", "title": "Bands (one body per band, named by its range)"}
+        ]},
+        "fixed_range": {"type": "boolean", "title": "Fixed colour range", "default": false, "description": "Use the same range for every run you compare."},
+        "low": {"type": "number", "title": "Range from", "default": 0},
+        "high": {"type": "number", "title": "Range to", "default": 7}
       }},
       "slots": [{"kind": "ribbon", "name": "Inspect"}]
     }],
-    "limits": {"fuel": 100000000000, "memory_mib": 256, "deadline_ms": 30000}
+    "limits": {"fuel": 10000000000, "memory_mib": 64, "deadline_ms": 10000}
   }
 }

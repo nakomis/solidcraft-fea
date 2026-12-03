@@ -198,14 +198,34 @@ pub fn run(args: &MapArgs) -> Result<String, String> {
             &write_ply(&smooth).map_err(|e| e.to_string())?,
         )?;
 
-        let glb_name = format!("{file_stem}-{}-bands.glb", args.quantity.key());
-        let bands = map
-            .banded(args.quantity, range, args.bands)
-            .map_err(|e| e.to_string())?;
-        write(
-            &out.join(&glb_name),
-            &write_glb(&bands).map_err(|e| e.to_string())?,
-        )?;
+        // Banded maps for every quantity, so the plugin can offer any of them without
+        // re-processing. The chosen quantity uses `range`; the others their automatic range.
+        let mut banded = serde_json::Map::new();
+        let mut band_count = 0;
+        for (plot, values) in &map.values {
+            let plot_range = if *plot == args.quantity {
+                Some(range)
+            } else {
+                Range::auto(values, args.clip)
+            };
+            let Some(plot_range) = plot_range else {
+                continue;
+            };
+            let bands = map
+                .banded(*plot, plot_range, args.bands)
+                .map_err(|e| e.to_string())?;
+            if *plot == args.quantity {
+                band_count = bands.len();
+            }
+            let glb_name = format!("{file_stem}-{}-bands.glb", plot.key());
+            write(
+                &out.join(&glb_name),
+                &write_glb(&bands).map_err(|e| e.to_string())?,
+            )?;
+            banded.insert(plot.key().into(), json!(glb_name));
+        }
+        let glb_name = format!("{file_stem}-*-bands.glb");
+        let bands = vec![(); band_count];
 
         lines.push(format!(
             "  {part_name}: {} triangles; {} {:.3}–{:.3} {} → {ply_name}, {glb_name} ({} bands)",
@@ -224,7 +244,7 @@ pub fn run(args: &MapArgs) -> Result<String, String> {
             "name": part_name,
             "title": title,
             "smooth": ply_name,
-            "banded": {args.quantity.key(): glb_name},
+            "banded": Value::Object(banded),
             "auto_ranges": Value::Object(ranges),
             "triangles": map.triangles.len(),
         }));

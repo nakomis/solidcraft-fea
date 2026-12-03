@@ -1,0 +1,6 @@
+{
+  "entry": "show",
+  "params": {"run_name": "sample", "parts": "oak"},
+  "grants": {"command_groups": ["file"], "folders": [{"name": "runs", "read": true, "write": true, "from": "runs"}]},
+  "expect": {"error": "unsupported", "message": "no part `oak`"}
+}

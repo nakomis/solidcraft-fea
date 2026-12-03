@@ -1,0 +1,26 @@
+{
+  "hotspot": 1,
+  "parts": [
+    {
+      "auto_ranges": {
+        "von_mises": [
+          0.0,
+          10.0
+        ]
+      },
+      "banded": {
+        "von_mises": "slab-von_mises-bands.glb"
+      },
+      "name": "SLAB",
+      "smooth": "slab.ply",
+      "title": "Hotspot: sample SLAB",
+      "triangles": 12
+    }
+  ],
+  "run": "sample",
+  "source": "Mesh.frd",
+  "units": {
+    "length": "mm",
+    "stress": "MPa"
+  }
+}

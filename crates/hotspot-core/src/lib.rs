@@ -10,6 +10,7 @@ pub mod model;
 pub mod ply;
 pub mod quantities;
 pub mod samples;
+pub mod show;
 pub mod surface;
 
 pub use mesh::{ColouredMesh, MeshError, Rgb};
