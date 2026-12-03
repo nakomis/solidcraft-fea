@@ -1,0 +1,28 @@
+{
+  "id": "hotspot",
+  "name": "Hotspot",
+  "version": "0.1.0",
+  "description": "Shows FEA results as a colour map on the design.",
+  "capabilities": ["commands@0.2", "folders@0.1"],
+  "runtime": {
+    "module": "hotspot.wasm",
+    "commands": ["file.insert_mesh"],
+    "permissions": {
+      "command_groups": ["file"],
+      "files": [
+        {"name": "maps", "read": true, "write": true},
+        {"name": "runs", "read": true}
+      ]
+    },
+    "entries": [{
+      "name": "spike",
+      "effect": "edit",
+      "input_schema": {"type": "object", "properties": {
+        "run": {"type": "string", "title": "FEA run folder", "format": "directory", "x-solidcraft-grant": "read"},
+        "insert": {"type": "boolean", "title": "Insert the test mesh", "default": true}
+      }},
+      "slots": [{"kind": "ribbon", "name": "Inspect"}]
+    }],
+    "limits": {"fuel": 100000000000, "memory_mib": 256, "deadline_ms": 30000}
+  }
+}
