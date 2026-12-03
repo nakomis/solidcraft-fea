@@ -34,7 +34,7 @@ pub fn slab(name: &str, z0: f32, z1: f32, colour: Rgb) -> ColouredMesh {
         positions_mm,
         triangles,
         vertex_colours: None,
-        vertex_values: None,
+        vertex_values: Vec::new(),
         base_colour: colour,
     }
 }
