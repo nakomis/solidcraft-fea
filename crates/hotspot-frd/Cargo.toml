@@ -1,0 +1,13 @@
+[package]
+name = "hotspot-frd"
+description = "Clean-room reader for CalculiX .frd results, for Hotspot"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[dependencies]
+hotspot-core = { path = "../hotspot-core" }
+
+[lints]
+workspace = true

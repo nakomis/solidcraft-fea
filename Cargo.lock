@@ -49,6 +49,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "hotspot-frd"
+version = "0.1.0"
+dependencies = [
+ "hotspot-core",
+]
+
+[[package]]
 name = "hotspot-src"
 version = "0.1.0"
 dependencies = [

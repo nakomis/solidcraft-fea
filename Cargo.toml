@@ -1,8 +1,8 @@
 [workspace]
 resolver = "3"
-members = ["crates/hotspot-core", "plugin/hotspot-src"]
+members = ["crates/hotspot-core", "crates/hotspot-frd", "plugin/hotspot-src"]
 # The plugin only builds for wasm32-unknown-unknown; native commands cover the libraries.
-default-members = ["crates/hotspot-core", "plugin/hotspot-src"]
+default-members = ["crates/hotspot-core", "crates/hotspot-frd", "plugin/hotspot-src"]
 
 [workspace.package]
 version = "0.1.0"
