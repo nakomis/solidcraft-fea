@@ -54,12 +54,25 @@ AGPL source. So the `.frd` and `.inp` readers are written only from the publishe
 descriptions and from sample files, never from CalculiX's or FreeCAD's reader code. Running
 CalculiX or FreeCAD to produce reference results is fine.
 
-## Future: the solving side
+## The solving side (SFEA-10)
 
-Today `cat-pole/fea/scripts/collar_fea.py` (FreeCAD FEM + Gmsh + CalculiX) builds and runs the
-analysis. An engine-agnostic *study* description (geometry, materials, supports, loads, mesh
-controls), with one runner per engine, would be the matching abstraction on the input side. It is
-out of scope for now; the result model is designed not to need it.
+The input side mirrors the result side: an engine-neutral **study** and one runner per engine.
+
+```
+study.json ──► Engine (one per engine) ──► engine files + results ──► reader ──► ResultModel
+(hotspot-study) (hotspot-solve)                                                 └► summary.json
+```
+
+| Crate | Job |
+|---|---|
+| `hotspot-study` | The `Study` (serde JSON): parts (material + STEP or primitive geometry), imprints, supports, loads, mesh controls, requested peaks. Faces and edges are chosen by geometric **selectors** evaluated on the mesh; a SolidCraft-reference selector is reserved. This is what a SolidCraft feature would serialise. |
+| `hotspot-solve` | The `Engine` trait, the `ToolRunner` seam (real processes, or a fake in tests), tool discovery, the engine-neutral `Summary`, and the first engine, `calculix`: Gmsh `.geo` → Gmsh → `.inp` mesh → Hotspot-written CalculiX deck → `ccx` → `.frd`/`.dat`. |
+| `hotspot-cli` | `hotspot solve <study.json> --out <dir>` runs the engine, then `hotspot map` into `<dir>/hotspot`. |
+
+The engine programs are found through `HOTSPOT_GMSH` / `HOTSPOT_CCX`, then the `PATH`, then
+FreeCAD's bundle, and always run as separate processes. What the generated files rely on is in
+`docs/formats/gmsh-calculix.md`. `cat-pole/fea/scripts/collar_fea.py` (FreeCAD FEM) is the
+reference it reproduces: `examples/cat-pole/v8r90_carpet0.5_front.study.json`.
 
 ### A Solve button, later
 

@@ -25,6 +25,10 @@ Purr project: **SFEA**. Original brief: `docs/brief.md`. Engine abstraction: `do
 
 - `crates/hotspot-core` — neutral `ResultModel`, `ResultReader` trait, quantities, surface, bands, glTF. No wasm deps.
 - `crates/hotspot-frd` — CalculiX reader.
+- `crates/hotspot-study` — engine-neutral study description (serde JSON) and selector matching.
+- `crates/hotspot-solve` — `Engine` trait, `ToolRunner`, summary, and the Gmsh + CalculiX engine
+  (`hotspot solve`). Gmsh/ccx are processes, never linked; found via `HOTSPOT_GMSH`/`HOTSPOT_CCX`,
+  `PATH`, then FreeCAD's bundle. Manual pages relied on: `docs/formats/gmsh-calculix.md`.
 - `plugin/hotspot-src` — plugin crate; `plugin/hotspot` — the package (`plugin.json`, `tests/`).
 
 ## Testing
