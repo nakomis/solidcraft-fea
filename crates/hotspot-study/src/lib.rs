@@ -12,7 +12,8 @@
 //!   kg/m³ because that is how material data sheets state them.
 //! - Coordinates are in the design's world frame, Z up.
 //! - Parts that touch are **bonded**: they share a conforming mesh across the touching faces, so
-//!   there is no contact, sliding or separation.
+//!   there is no contact, sliding or separation — unless a [`Contact`] names the pair, in which
+//!   case they can press on each other, come apart and (with friction) slide.
 //! - Faces and edges are chosen by **selectors** ([`FaceSelector`], [`EdgeSelector`]). Today they
 //!   are geometric (a face inside a box, a plane face at a coordinate, a cylindrical face of a
 //!   radius); a SolidCraft face reference is reserved as a variant so a feature can later name
@@ -44,8 +45,12 @@ pub struct Study {
     /// The unit system. Only `mm_n_mpa` exists today.
     #[serde(default)]
     pub units: UnitSystem,
-    /// The solid parts. Parts that touch are bonded together.
+    /// The solid parts. Parts that touch are bonded together, except the pairs in `contacts`.
     pub parts: Vec<Part>,
+    /// Pairs of touching parts that are **not** glued: they can press on each other, separate,
+    /// and slide once friction is overcome (a shelf resting on a bracket).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub contacts: Vec<Contact>,
     /// Patches stamped onto part faces so a support or a load can act on just that area
     /// (a screw head, a paw print). They add no material.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -87,9 +92,37 @@ pub struct Part {
     pub material: Material,
     /// The shapes whose union is the part. Shapes of one part that overlap are merged.
     pub geometry: Vec<Shape>,
+    /// Shapes taken away from the part after the union of its geometry: a notch, a hole, or
+    /// room for another part that presses into it (a shelf edge sinking into carpet), so the
+    /// two share a face instead of only touching along a line.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub cut: Vec<Shape>,
     /// A finer largest element size for this part, mm (thin parts need it).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub mesh_size: Option<f64>,
+}
+
+/// Two parts that touch without being glued.
+///
+/// The study becomes nonlinear: the engine finds, step by step, where the parts press on each
+/// other and where they come apart. Where they touch only at an edge or a point, the same
+/// applies there.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Contact {
+    /// A name for reports: a letter, then letters, digits or `_`.
+    pub name: String,
+    /// The two parts, by name. The first is the dependent (slave) side: give the part with the
+    /// finer mesh, or the softer one, first.
+    pub parts: [String; 2],
+    /// Coulomb friction coefficient (0.1–0.5 is typical). `0` or absent: frictionless, so the
+    /// parts slide freely along the touching faces.
+    #[serde(default)]
+    pub friction: f64,
+    /// Contact stiffness, N/mm³: how hard the surfaces resist pressing into each other. Absent:
+    /// the engine picks one from the softer part's modulus and element size.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub stiffness: Option<f64>,
 }
 
 /// A linear elastic, isotropic material.
@@ -491,7 +524,7 @@ impl Study {
     /// Makes relative STEP paths relative to `base` (the study file's folder).
     pub fn resolve_paths(&mut self, base: &Path) {
         for part in &mut self.parts {
-            for shape in &mut part.geometry {
+            for shape in part.geometry.iter_mut().chain(part.cut.iter_mut()) {
                 if let Shape::Step { path } = shape
                     && path.is_relative()
                 {
@@ -591,6 +624,51 @@ impl Study {
                 return Err(invalid(format!("load `{name}` has no force")));
             }
             self.check_faces(name, faces)?;
+        }
+        let mut contacts = HashSet::new();
+        let mut pairs = HashSet::new();
+        for contact in &self.contacts {
+            check_identifier("contact", &contact.name)?;
+            if !contacts.insert(contact.name.to_ascii_uppercase()) {
+                return Err(invalid(format!(
+                    "two contacts are called `{}`",
+                    contact.name
+                )));
+            }
+            let [a, b] = &contact.parts;
+            for p in [a, b] {
+                if self.part(p).is_none() {
+                    return Err(invalid(format!(
+                        "contact `{}` names part `{p}`, which the study doesn't have",
+                        contact.name
+                    )));
+                }
+            }
+            if a.eq_ignore_ascii_case(b) {
+                return Err(invalid(format!(
+                    "contact `{}` names part `{a}` twice",
+                    contact.name
+                )));
+            }
+            let key = if a.to_ascii_uppercase() < b.to_ascii_uppercase() {
+                (a.to_ascii_uppercase(), b.to_ascii_uppercase())
+            } else {
+                (b.to_ascii_uppercase(), a.to_ascii_uppercase())
+            };
+            if !pairs.insert(key) {
+                return Err(invalid(format!(
+                    "parts `{a}` and `{b}` are in two contacts"
+                )));
+            }
+            if !(contact.friction >= 0.0) || !contact.friction.is_finite() {
+                return Err(invalid(format!(
+                    "contact `{}`: friction can't be negative",
+                    contact.name
+                )));
+            }
+            if let Some(k) = contact.stiffness {
+                positive(&format!("contact `{}` stiffness", contact.name), &[k])?;
+            }
         }
         self.mesh.validate()?;
         for part in &self.parts {
@@ -692,7 +770,7 @@ impl Part {
         if let Some(size) = self.mesh_size {
             positive(&format!("{who} mesh size"), &[size])?;
         }
-        for shape in &self.geometry {
+        for shape in self.geometry.iter().chain(&self.cut) {
             match shape {
                 Shape::Step { path } => {
                     if path.as_os_str().is_empty() {

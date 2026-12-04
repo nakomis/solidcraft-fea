@@ -19,6 +19,93 @@ pub fn part_group(index: usize) -> String {
     format!("PART{}", index + 1)
 }
 
+/// Writes `list`'s shapes, naming the k-th `<prefix><k>()`; returns those names.
+fn write_shapes(
+    w: &mut String,
+    prefix: &str,
+    list: &[Shape],
+    part_name: &str,
+) -> Result<Vec<String>, SolveError> {
+    let mut shapes = Vec::new();
+    for (k, shape) in list.iter().enumerate() {
+        let s = format!("{prefix}{k}");
+        match shape {
+            Shape::Step { path } => {
+                let text = path.to_string_lossy();
+                if text.contains('"') {
+                    return Err(SolveError::Study(format!(
+                        "part `{}`: a STEP path can't contain a double quote",
+                        part_name
+                    )));
+                }
+                line(w, format!("{s}() = ShapeFromFile(\"{text}\");"));
+                line(w, format!("If (#{s}() == 0)"));
+                line(
+                    w,
+                    format!(
+                        "  Error(\"Hotspot: {} holds no solids\");",
+                        text.replace('%', "%%")
+                    ),
+                );
+                line(w, "EndIf");
+            }
+            Shape::Box { corner, size } => {
+                line(w, "t = newv;");
+                line(w, format!("Box(t) = {{{}, {}}};", nums(corner), nums(size)));
+                line(w, format!("{s}() = {{t}};"));
+            }
+            Shape::Cylinder { base, axis, radius } => {
+                line(w, "t = newv;");
+                line(
+                    w,
+                    format!(
+                        "Cylinder(t) = {{{}, {}, {}}};",
+                        nums(base),
+                        nums(axis),
+                        num(*radius)
+                    ),
+                );
+                line(w, format!("{s}() = {{t}};"));
+            }
+            Shape::Tube {
+                base,
+                axis,
+                outer_radius,
+                inner_radius,
+            } => {
+                line(w, "t = newv;");
+                line(
+                    w,
+                    format!(
+                        "Cylinder(t) = {{{}, {}, {}}};",
+                        nums(base),
+                        nums(axis),
+                        num(*outer_radius)
+                    ),
+                );
+                line(w, "u = newv;");
+                line(
+                    w,
+                    format!(
+                        "Cylinder(u) = {{{}, {}, {}}};",
+                        nums(base),
+                        nums(axis),
+                        num(*inner_radius)
+                    ),
+                );
+                line(
+                    w,
+                    format!(
+                        "{s}() = BooleanDifference{{ Volume{{t}}; Delete; }}{{ Volume{{u}}; Delete; }};"
+                    ),
+                );
+            }
+        }
+        shapes.push(s);
+    }
+    Ok(shapes)
+}
+
 /// Whether any support selects edges (so the mesh must keep its edges).
 pub fn needs_edges(study: &Study) -> bool {
     study
@@ -47,83 +134,7 @@ pub fn write_geo(study: &Study, threads: usize) -> Result<String, SolveError> {
         let p = format!("p{i}");
         line(w, "");
         line(w, format!("// Part {}: {}", i + 1, part.name));
-        let mut shapes = Vec::new();
-        for (k, shape) in part.geometry.iter().enumerate() {
-            let s = format!("{p}s{k}");
-            match shape {
-                Shape::Step { path } => {
-                    let text = path.to_string_lossy();
-                    if text.contains('"') {
-                        return Err(SolveError::Study(format!(
-                            "part `{}`: a STEP path can't contain a double quote",
-                            part.name
-                        )));
-                    }
-                    line(w, format!("{s}() = ShapeFromFile(\"{text}\");"));
-                    line(w, format!("If (#{s}() == 0)"));
-                    line(
-                        w,
-                        format!(
-                            "  Error(\"Hotspot: {} holds no solids\");",
-                            text.replace('%', "%%")
-                        ),
-                    );
-                    line(w, "EndIf");
-                }
-                Shape::Box { corner, size } => {
-                    line(w, "t = newv;");
-                    line(w, format!("Box(t) = {{{}, {}}};", nums(corner), nums(size)));
-                    line(w, format!("{s}() = {{t}};"));
-                }
-                Shape::Cylinder { base, axis, radius } => {
-                    line(w, "t = newv;");
-                    line(
-                        w,
-                        format!(
-                            "Cylinder(t) = {{{}, {}, {}}};",
-                            nums(base),
-                            nums(axis),
-                            num(*radius)
-                        ),
-                    );
-                    line(w, format!("{s}() = {{t}};"));
-                }
-                Shape::Tube {
-                    base,
-                    axis,
-                    outer_radius,
-                    inner_radius,
-                } => {
-                    line(w, "t = newv;");
-                    line(
-                        w,
-                        format!(
-                            "Cylinder(t) = {{{}, {}, {}}};",
-                            nums(base),
-                            nums(axis),
-                            num(*outer_radius)
-                        ),
-                    );
-                    line(w, "u = newv;");
-                    line(
-                        w,
-                        format!(
-                            "Cylinder(u) = {{{}, {}, {}}};",
-                            nums(base),
-                            nums(axis),
-                            num(*inner_radius)
-                        ),
-                    );
-                    line(
-                        w,
-                        format!(
-                            "{s}() = BooleanDifference{{ Volume{{t}}; Delete; }}{{ Volume{{u}}; Delete; }};"
-                        ),
-                    );
-                }
-            }
-            shapes.push(s);
-        }
+        let shapes = write_shapes(w, &format!("{p}s"), &part.geometry, &part.name)?;
         match shapes.split_first() {
             Some((first, [])) => line(w, format!("{p}() = {{{first}()}};")),
             Some((first, rest)) => {
@@ -142,6 +153,26 @@ pub fn write_geo(study: &Study, threads: usize) -> Result<String, SolveError> {
                     part.name
                 )));
             }
+        }
+        if !part.cut.is_empty() {
+            let cuts = write_shapes(w, &format!("{p}c"), &part.cut, &part.name)?;
+            let cuts: Vec<String> = cuts.iter().map(|c| format!("{c}()")).collect();
+            line(
+                w,
+                format!(
+                    "{p}() = BooleanDifference{{ Volume{{{p}()}}; Delete; }}{{ Volume{{{}}}; Delete; }};",
+                    cuts.join(", ")
+                ),
+            );
+            line(w, format!("If (#{p}() == 0)"));
+            line(
+                w,
+                format!(
+                    "  Error(\"Hotspot: part `{}` is cut away entirely\");",
+                    part.name
+                ),
+            );
+            line(w, "EndIf");
         }
     }
 
@@ -312,6 +343,37 @@ mod tests {
         assert!(geo.contains("Field[1].VIn = 2.5;"));
         assert!(geo.contains("Background Field = 2;"));
         assert!(!geo.contains("MeshSizeFromCurvature"));
+    }
+
+    #[test]
+    fn cuts_are_taken_from_the_parts_union() {
+        let mut study = example();
+        study.parts[2].cut = vec![
+            Shape::Box {
+                corner: [-175.5, -65.0, 600.0],
+                size: [120.0, 215.0, 10.0],
+            },
+            Shape::Cylinder {
+                base: [0.0, 0.0, 590.0],
+                axis: [0.0, 0.0, 5.0],
+                radius: 60.0,
+            },
+        ];
+        let geo = write_geo(&study, 1).unwrap();
+        assert!(geo.contains("p2c0() = {t};"));
+        assert!(geo.contains("p2c1() = {t};"));
+        assert!(geo.contains(
+            "p2() = BooleanDifference{ Volume{p2()}; Delete; }{ Volume{p2c0(), p2c1()}; Delete; };"
+        ));
+        assert!(geo.contains("is cut away entirely"));
+        // The difference comes after the part's own shapes and before the fragments.
+        let (cut, frag) = (
+            geo.find("BooleanDifference{ Volume{p2()}").unwrap(),
+            geo.find("BooleanFragments").unwrap(),
+        );
+        assert!(geo.find("p2() = {p2s0()};").unwrap() < cut && cut < frag);
+        // Parts without cuts don't get one.
+        assert!(!geo.contains("Volume{p0()}; Delete; }{ Volume{p0c"));
     }
 
     #[test]

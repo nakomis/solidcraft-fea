@@ -12,6 +12,7 @@
 //! | `gmsh.log`, `ccx.log` (+ `.err.log`) | the runner | each program's full output |
 //! | `summary.json` | Hotspot | the [`Summary`] |
 
+pub mod contact;
 pub mod dat;
 pub mod deck;
 pub mod geo;
@@ -119,7 +120,7 @@ impl<R: ToolRunner> Engine for CalculixEngine<R> {
         }
         let mesh_path = workdir.join(MESH_FILE);
         let text = fs::read_to_string(&mesh_path).map_err(|e| io_error("read", &mesh_path, &e))?;
-        let mesh = mesh_inp::read_mesh(&text)?;
+        let mut mesh = mesh_inp::read_mesh(&text)?;
         drop(text);
         mesh.check_node_order()?;
         let part_elements: Vec<usize> = (0..study.parts.len())
@@ -131,12 +132,12 @@ impl<R: ToolRunner> Engine for CalculixEngine<R> {
             })
             .collect();
         let solid_elements: usize = part_elements.iter().sum();
-        let solid_nodes = mesh.solid_nodes().len();
         timings.insert("mesh".to_string(), t.elapsed().as_secs_f64());
         progress(Progress::new(
             Stage::Mesh,
             format!(
-                "{solid_nodes} nodes, {solid_elements} elements ({})",
+                "{} nodes, {solid_elements} elements ({})",
+                mesh.solid_nodes().len(),
                 study
                     .parts
                     .iter()
@@ -149,7 +150,23 @@ impl<R: ToolRunner> Engine for CalculixEngine<R> {
 
         // Selections and the deck.
         let t = Instant::now();
-        let selections = deck::select(study, &mesh)?;
+        let mut selections = deck::select(study, &mesh)?;
+        // Contacts come after the selections (see `contact`): unglue the pairs.
+        let contacts = contact::split(study, &mut mesh)?;
+        for pair in &contacts {
+            progress(Progress::new(
+                Stage::Deck,
+                format!(
+                    "contact `{}`: {} touching faces, {:.1} mm², {} nodes split, stiffness {:.0} N/mm³",
+                    pair.contact.name,
+                    pair.slave.len(),
+                    pair.area_mm2,
+                    pair.split_nodes,
+                    pair.stiffness
+                ),
+            ));
+        }
+        let solid_nodes = mesh.solid_nodes().len();
         for s in &selections {
             let what = match (s.area_mm2, s.length_mm) {
                 (Some(a), _) => format!("{} faces, {a:.1} mm²", s.faces.len()),
@@ -161,7 +178,18 @@ impl<R: ToolRunner> Engine for CalculixEngine<R> {
                 format!("{} `{}`: {what}, {} nodes", s.kind, s.name, s.nodes),
             ));
         }
-        let deck_text = deck::write_deck(study, &mesh, &selections)?;
+        let deck_text = deck::write_deck(study, &mesh, &selections, &contacts)?;
+        selections.extend(contacts.iter().map(|pair| deck::Selection {
+            name: pair.contact.name.clone(),
+            kind: "contact",
+            faces: Vec::new(),
+            edges: Vec::new(),
+            area_mm2: Some(pair.area_mm2),
+            length_mm: None,
+            nodes: pair.split_nodes,
+            node_ids: Default::default(),
+            triangles: Vec::new(),
+        }));
         let deck_path = workdir.join(format!("{JOB}.inp"));
         write(&deck_path, &deck_text)?;
         drop(deck_text);
@@ -240,6 +268,19 @@ impl<R: ToolRunner> Engine for CalculixEngine<R> {
                 elements: solid_elements,
             },
         );
+        // Loads and reactions must balance; if they don't, the numbers can't be trusted.
+        let norm = |v: [f64; 3]| (v[0] * v[0] + v[1] * v[1] + v[2] * v[2]).sqrt();
+        let (applied, residual) = (norm(summary.applied_load_n), norm(summary.equilibrium_n));
+        if residual > 0.01 * applied.max(1.0) {
+            progress(Progress::new(
+                Stage::Results,
+                format!(
+                    "WARNING: loads and reactions are out of balance by {residual:.3} N \
+                     ({:.1} % of the load): don't trust these results",
+                    100.0 * residual / applied.max(1.0)
+                ),
+            ));
+        }
         timings.insert("results".to_string(), t.elapsed().as_secs_f64());
         timings.insert("total".to_string(), started.elapsed().as_secs_f64());
         summary.timings_s = timings;

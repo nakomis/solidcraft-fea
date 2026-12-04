@@ -4,8 +4,10 @@
 //! Written from the CalculiX ccx manual's input-deck chapter only (see
 //! `docs/formats/gmsh-calculix.md`): `*NODE`, `*ELEMENT`, `*NSET`, `*MATERIAL`, `*ELASTIC`,
 //! `*DENSITY`, `*SOLID SECTION`, `*STEP`, `*STATIC`, `*BOUNDARY`, `*CLOAD`, `*NODE FILE`,
-//! `*EL FILE`, `*NODE PRINT` and `*END STEP`.
+//! `*EL FILE`, `*NODE PRINT` and `*END STEP`; for contact, `*SURFACE`, `*SURFACE INTERACTION`,
+//! `*SURFACE BEHAVIOR`, `*FRICTION` and `*CONTACT PAIR`.
 
+use super::contact::ContactPair;
 use super::geo::part_group;
 use super::mesh_inp::{Elem, ElemKind, Mesh, dist};
 use crate::SolveError;
@@ -247,11 +249,31 @@ pub fn nset_name(support: &str) -> String {
     format!("N{}", support.to_ascii_uppercase())
 }
 
-/// Writes the CalculiX deck: the mesh's solids, materials, supports, loads and output requests.
+/// The CalculiX names of a contact's slave surface, master surface and interaction.
+pub fn contact_names(contact: &str) -> [String; 3] {
+    let c = contact.to_ascii_uppercase();
+    [
+        format!("S{c}_SLAVE"),
+        format!("S{c}_MASTER"),
+        format!("I{c}"),
+    ]
+}
+
+/// How a contact study's step is incremented: start at a tenth of the load, let ccx shorten
+/// increments down to 1e-5 of it when contact changes sharply, and never take more than a
+/// quarter at once (the ccx manual's `*STATIC` second line: initial, period, minimum, maximum).
+const CONTACT_INCREMENTS: &str = "0.1, 1.0, 1e-5, 0.25";
+
+/// The most increments a contact step may take (`*STEP, INC=`).
+const CONTACT_MAX_INCREMENTS: u32 = 200;
+
+/// Writes the CalculiX deck: the mesh's solids, materials, contact pairs, supports, loads and
+/// output requests.
 pub fn write_deck(
     study: &Study,
     mesh: &Mesh,
     selections: &[Selection],
+    contacts: &[ContactPair],
 ) -> Result<String, SolveError> {
     let mut d = String::new();
     let w = &mut d;
@@ -335,8 +357,19 @@ pub fn write_deck(
         );
     }
 
-    line(w, "*STEP");
-    line(w, "*STATIC");
+    for pair in contacts {
+        write_contact(w, pair);
+    }
+
+    if contacts.is_empty() {
+        line(w, "*STEP");
+        line(w, "*STATIC");
+    } else {
+        // Contact makes the step nonlinear: solve it in increments.
+        line(w, format!("*STEP, INC={CONTACT_MAX_INCREMENTS}"));
+        line(w, "*STATIC");
+        line(w, CONTACT_INCREMENTS);
+    }
     for support in &study.supports {
         let axes = support.kind.per_axis();
         line(w, format!("** support {}", support.name));
@@ -383,6 +416,55 @@ pub fn write_deck(
     }
     line(w, "*END STEP");
     Ok(d)
+}
+
+/// The tension a contact may still carry before it lets go, MPa: the ccx manual's σ∞ for
+/// node-to-surface contact, "small, typically 0.25 % of the maximum stress expected". Contact
+/// pressures in Hotspot's studies are small (tens of newtons over thousands of mm²: around
+/// 0.01 MPa), so this is kept well below them.
+const CONTACT_SIGMA_INF: &str = "1e-4";
+
+/// One contact pair: the ccx manual's node-to-surface penalty contact (`*CONTACT PAIR, TYPE=NODE
+/// TO SURFACE`), the slave side given as element faces as the manual advises for quadratic
+/// elements. The pressure rises linearly with overlap at the pair's stiffness; friction, if any,
+/// sticks with a slope a hundredth of that stiffness (the node-to-face contact page's advice).
+///
+/// The manual recommends face-to-face (`SURFACE TO SURFACE`) contact for 10-node tetrahedra,
+/// but with ccx 2.23 on Gmsh's 10-node meshes it did not conserve force *(observed)*: on a pad
+/// resting on a beam the supports reacted 4–5 times the load, frictionless, with friction and
+/// tied alike, while node-to-surface contact and `*TIE` on the very same surfaces balanced the
+/// load exactly. See `docs/formats/gmsh-calculix.md`.
+fn write_contact(w: &mut String, pair: &ContactPair) {
+    let c = &pair.contact;
+    let [slave, master, interaction] = contact_names(&c.name);
+    line(
+        w,
+        format!(
+            "** contact {}: {} on {}, {:.1} mm², friction {}",
+            c.name, c.parts[0], c.parts[1], pair.area_mm2, c.friction
+        ),
+    );
+    for (name, faces) in [(&slave, &pair.slave), (&master, &pair.master)] {
+        line(w, format!("*SURFACE, NAME={name}, TYPE=ELEMENT"));
+        for (element, face) in faces {
+            line(w, format!("{element}, S{face}"));
+        }
+    }
+    line(w, format!("*SURFACE INTERACTION, NAME={interaction}"));
+    line(w, "*SURFACE BEHAVIOR, PRESSURE-OVERCLOSURE=LINEAR");
+    line(w, format!("{}, {CONTACT_SIGMA_INF}", field(pair.stiffness)));
+    if c.friction > 0.0 {
+        line(w, "*FRICTION");
+        line(
+            w,
+            format!("{}, {}", field(c.friction), field(pair.stiffness / 100.0)),
+        );
+    }
+    line(
+        w,
+        format!("*CONTACT PAIR, INTERACTION={interaction}, TYPE=NODE TO SURFACE"),
+    );
+    line(w, format!("{slave}, {master}"));
 }
 
 fn line(w: &mut String, text: impl AsRef<str>) {

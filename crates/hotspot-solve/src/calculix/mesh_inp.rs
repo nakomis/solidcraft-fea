@@ -113,6 +113,16 @@ impl Mesh {
             .unwrap_or_default()
     }
 
+    /// Adds a node, returning `false` (and changing nothing) if `id` is already taken.
+    pub fn add_node(&mut self, id: u64, position: [f64; 3]) -> bool {
+        if self.node_index.contains_key(&id) {
+            return false;
+        }
+        self.node_index.insert(id, self.nodes.len());
+        self.nodes.push((id, position));
+        true
+    }
+
     /// The numbers of the nodes some solid element uses.
     pub fn solid_nodes(&self) -> HashSet<u64> {
         self.elements
