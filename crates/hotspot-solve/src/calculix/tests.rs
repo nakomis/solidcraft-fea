@@ -347,13 +347,18 @@ fn contact_unglues_the_parts_on_matching_faces() {
     let pad: std::collections::HashSet<u64> = mesh.sets["PART2"].iter().copied().collect();
     assert!(pair.slave.iter().all(|(e, _)| pad.contains(e)));
     assert!(pair.master.iter().all(|(e, _)| !pad.contains(e)));
-    // Default stiffness: 10 × the softer part's modulus.
-    let softer = study
+    // Default stiffness: 10 × E / element size of the softer part.
+    let expected = study
         .parts
         .iter()
-        .map(|p| p.material.youngs_modulus)
+        .map(|p| 10.0 * p.material.youngs_modulus / p.mesh_size.unwrap_or(study.mesh.max_size))
         .fold(f64::INFINITY, f64::min);
-    assert_eq!(pair.stiffness, 10.0 * softer);
+    assert_eq!(pair.stiffness, expected);
+    assert_eq!(
+        contact::default_stiffness(&study, [0, 1]),
+        expected,
+        "the same rule, by part index"
+    );
 }
 
 #[test]

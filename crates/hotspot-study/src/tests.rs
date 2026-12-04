@@ -29,6 +29,30 @@ fn relative_step_paths_follow_the_study_file() {
 }
 
 #[test]
+fn cuts_parse_resolve_and_round_trip() {
+    let mut study = example();
+    study.parts[2].cut = vec![
+        Shape::Box {
+            corner: [-175.5, -65.0, 600.0],
+            size: [120.0, 215.0, 10.0],
+        },
+        Shape::Step {
+            path: "notch.step".into(),
+        },
+    ];
+    study.validate().unwrap();
+    let back = Study::from_json(&study.to_json().unwrap()).unwrap();
+    assert_eq!(back, study);
+    study.resolve_paths(Path::new("/studies"));
+    let Shape::Step { path } = &study.parts[2].cut[1] else {
+        panic!("not a STEP shape")
+    };
+    assert!(path.starts_with("/studies"));
+    // An empty cut list stays out of the JSON.
+    assert!(!example().to_json().unwrap().contains("\"cut\""));
+}
+
+#[test]
 fn broken_studies_say_what_is_wrong() {
     type Breaker = fn(&mut Study);
     let cases: Vec<(Breaker, &str)> = vec![
@@ -42,6 +66,15 @@ fn broken_studies_say_what_is_wrong() {
         (|s| s.parts[0].material.poisson_ratio = 0.5, "Poisson"),
         (|s| s.parts[0].material.youngs_modulus = 0.0, "Young"),
         (|s| s.parts[0].geometry.clear(), "no geometry"),
+        (
+            |s| {
+                s.parts[2].cut = vec![Shape::Box {
+                    corner: [0.0; 3],
+                    size: [1.0, 0.0, 1.0],
+                }]
+            },
+            "box size",
+        ),
         (|s| s.mesh.min_size = 10.0, "smallest mesh size"),
         (
             |s| s.parts[2].mesh_size = Some(9.0),

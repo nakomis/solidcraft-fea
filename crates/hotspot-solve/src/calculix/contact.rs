@@ -158,19 +158,35 @@ fn split_one(study: &Study, mesh: &mut Mesh, contact: &Contact) -> Result<Contac
         }
     }
 
-    let softer = [a, b]
-        .iter()
-        .filter_map(|i| study.parts.get(*i))
-        .map(|p| p.material.youngs_modulus)
-        .fold(f64::INFINITY, f64::min);
     Ok(ContactPair {
         contact: contact.clone(),
         slave: touching.values().map(|(s, _)| *s).collect(),
         master: touching.values().map(|(_, m)| *m).collect(),
         area_mm2,
         split_nodes: copies.len(),
-        stiffness: contact.stiffness.unwrap_or(10.0 * softer),
+        stiffness: contact
+            .stiffness
+            .unwrap_or_else(|| default_stiffness(study, [a, b])),
     })
+}
+
+/// The default contact stiffness, N/mm³: 10 × E / h for the softer part of the pair, h being
+/// its element size (its own `mesh_size`, else the study's largest). That is as stiff as a
+/// tenth of an element of the softer material, so contact adds little give of its own, yet
+/// stays far below the manual's 5–50 × E, which with ccx 2.23 made a shelf resting on a
+/// collar chatter between touching and not, increment after increment, and never finish
+/// *(observed: 20 000 N/mm³ stalled; 200 converged without a cutback)*.
+pub fn default_stiffness(study: &Study, pair: [usize; 2]) -> f64 {
+    pair.iter()
+        .filter_map(|i| study.parts.get(*i))
+        .map(|p| {
+            let h = p
+                .mesh_size
+                .unwrap_or(study.mesh.max_size)
+                .max(f64::MIN_POSITIVE);
+            10.0 * p.material.youngs_modulus / h
+        })
+        .fold(f64::INFINITY, f64::min)
 }
 
 fn corner_area(mesh: &Mesh, key: &[u64; 3]) -> f64 {

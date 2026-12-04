@@ -134,8 +134,13 @@ the slave (first part) and master (second part) surfaces. Faces are numbered as 
 checked *(observed)* by a pressure `*DLOAD` on faces chosen with that numbering, which reacted
 as the same pressure on those faces should.
 
-Contact stiffness K defaults to 10 × the softer part's E (the manual: "typically 5 to 50 times
-the E-modulus of the adjacent materials"). The friction stick slope is K/100 (node111; the
+Contact stiffness K defaults to 10 × E / h for the softer part of the pair, h being its element
+size: as stiff as a tenth of an element of that material. The manual's advice ("typically 5 to
+50 times the E-modulus of the adjacent materials") made a shelf resting on a collar
+(PETG, 20 000 N/mm³) chatter between touching and not, never getting past 2 % of the load in 40
+minutes, while 200 N/mm³ solved without a single cutback and balanced the load *(observed)*.
+Contact pressures in these studies are small (hundredths of a MPa), so the overlap stays far
+below a micrometre either way. The friction stick slope is K/100 (node111; the
 `*FRICTION` page says ten times smaller instead; K/100 converged in fewer iterations
 *(observed)*).
 

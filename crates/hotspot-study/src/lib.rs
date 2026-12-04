@@ -92,6 +92,11 @@ pub struct Part {
     pub material: Material,
     /// The shapes whose union is the part. Shapes of one part that overlap are merged.
     pub geometry: Vec<Shape>,
+    /// Shapes taken away from the part after the union of its geometry: a notch, a hole, or
+    /// room for another part that presses into it (a shelf edge sinking into carpet), so the
+    /// two share a face instead of only touching along a line.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub cut: Vec<Shape>,
     /// A finer largest element size for this part, mm (thin parts need it).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub mesh_size: Option<f64>,
@@ -115,8 +120,7 @@ pub struct Contact {
     #[serde(default)]
     pub friction: f64,
     /// Contact stiffness, N/mm³: how hard the surfaces resist pressing into each other. Absent:
-    /// 10 × the softer part's Young's modulus (as a number), inside the 5–50 × that engines
-    /// recommend.
+    /// the engine picks one from the softer part's modulus and element size.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub stiffness: Option<f64>,
 }
@@ -520,7 +524,7 @@ impl Study {
     /// Makes relative STEP paths relative to `base` (the study file's folder).
     pub fn resolve_paths(&mut self, base: &Path) {
         for part in &mut self.parts {
-            for shape in &mut part.geometry {
+            for shape in part.geometry.iter_mut().chain(part.cut.iter_mut()) {
                 if let Shape::Step { path } = shape
                     && path.is_relative()
                 {
@@ -766,7 +770,7 @@ impl Part {
         if let Some(size) = self.mesh_size {
             positive(&format!("{who} mesh size"), &[size])?;
         }
-        for shape in &self.geometry {
+        for shape in self.geometry.iter().chain(&self.cut) {
             match shape {
                 Shape::Step { path } => {
                     if path.as_os_str().is_empty() {
