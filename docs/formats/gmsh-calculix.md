@@ -37,6 +37,11 @@ linked. Facts marked *(observed)* come from running the programs, not from a man
     (node224), `*EL FILE` (node196), `*NODE PRINT` (node226, `TOTALS=ONLY`, key `RF`),
     `*END STEP` (node199).
   - *Ten-node tetrahedral element (C3D10)* (node33) for the node order.
+  - Contact: `*SURFACE` (node247, element-face surfaces and the tetrahedron face numbering),
+    `*SURFACE INTERACTION` (node249), `*SURFACE BEHAVIOR` (node248), `*FRICTION` (node207),
+    `*CONTACT PAIR` (node177), and the theory pages *Node-to-Face Penalty Contact* (node111)
+    and *Face-to-Face Penalty Contact* (node112) for the stiffness, friction slope and σ∞
+    advice.
   - The `.frd` results are read by `hotspot-frd` (see `frd.md`).
 
 ## The `.geo` script (`model.geo`)
@@ -101,7 +106,10 @@ is `hotspot-study`'s `Study::face_matches` / `edge_matches`.
 | `*NSET, NSET=N<SUPPORT>` | the nodes of each support's faces/edges |
 | `*MATERIAL, NAME=<PART>` + `*ELASTIC` (E, ν) + `*DENSITY` | one material per part, named after the part, so the `.frd` header's `1UMAT` names give the result parts *(observed)* |
 | `*SOLID SECTION, ELSET=E<PART>, MATERIAL=<PART>` | |
-| `*STEP` / `*STATIC` | one linear static step |
+| `*SURFACE, TYPE=ELEMENT` | per contact: the touching element faces of each side, `element, S<face>` (see below) |
+| `*SURFACE INTERACTION` + `*SURFACE BEHAVIOR, PRESSURE-OVERCLOSURE=LINEAR` (+ `*FRICTION`) | per contact: stiffness K and σ∞ = 10⁻⁴ MPa; friction μ with stick slope K/100 |
+| `*CONTACT PAIR, TYPE=NODE TO SURFACE` | per contact: slave surface, master surface |
+| `*STEP` / `*STATIC` | one linear static step; with contacts `*STEP, INC=200` and `*STATIC` with `0.1, 1.0, 1e-5, 0.25` (initial, period, minimum, maximum increment: automatic incrementation) |
 | `*BOUNDARY` | `N<SUPPORT>, dof, dof, value` per prescribed axis |
 | `*CLOAD` | each load as nodal forces: total force × triangle area / total area, split as for a uniform traction on a 6-node triangle (corners 0, each mid-side ⅓; for 3-node triangles each corner ⅓) |
 | `*NODE FILE` `U`, `*EL FILE` `S` | displacements and nodal-averaged stresses to the `.frd` (ASCII) |
@@ -115,6 +123,31 @@ fixed point for coordinates, `1.234567890e-2` style otherwise).
 
 ccx runs as `ccx -i analysis` with `OMP_NUM_THREADS` set. A run counts as failed on a non-zero
 exit, a `*ERROR` line in its output, or a missing `analysis.frd`.
+
+## Contact
+
+Gmsh meshes all parts together, so touching parts share nodes. For each study contact the runner
+gives the second part its own copy of every node the two parts share (same position), which
+unglues them, and lists the element faces both parts have (matched by their corner nodes) as
+the slave (first part) and master (second part) surfaces. Faces are numbered as the manual's
+`*SURFACE` page gives for tetrahedra: 1 = corners 1-2-3, 2 = 1-4-2, 3 = 2-4-3, 4 = 3-4-1;
+checked *(observed)* by a pressure `*DLOAD` on faces chosen with that numbering, which reacted
+as the same pressure on those faces should.
+
+Contact stiffness K defaults to 10 × the softer part's E (the manual: "typically 5 to 50 times
+the E-modulus of the adjacent materials"). The friction stick slope is K/100 (node111; the
+`*FRICTION` page says ten times smaller instead; K/100 converged in fewer iterations
+*(observed)*).
+
+**Why node-to-surface, not face-to-face.** The manual recommends face-to-face contact for
+quadratic elements. With ccx 2.23 and Gmsh's C3D10 meshes it did not conserve force
+*(observed)*: on a pad resting on a beam (`tests/fixtures/tiny.study.json` with a contact),
+the supports reacted 4–5 times the 100 N load and the beam deflected five times as much, with
+friction, without friction and with `PRESSURE-OVERCLOSURE=TIED` alike, at three stiffnesses.
+On the very same surfaces `*TIE` and node-to-surface contact both balanced the load exactly,
+and node-to-surface with friction 0.3 nearly matched the bonded model (19.7/80.3 N against
+19.6/80.4 N). ccx 2.23 also refuses `*CONTACT PAIR` without `TYPE` *(observed)*, so the type is
+always written. The runner warns when loads and reactions disagree by more than 1 %.
 
 ## Reactions (`analysis.dat`) *(observed)*
 

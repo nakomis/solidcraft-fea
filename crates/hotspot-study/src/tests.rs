@@ -324,3 +324,77 @@ fn imprint_corners_follow_the_cyclic_axes() {
     assert_eq!(Axis::Z.others(), [Axis::X, Axis::Y]);
     assert_eq!(Axis::X.others(), [Axis::Y, Axis::Z]);
 }
+
+fn contact(a: &str, b: &str) -> Contact {
+    Contact {
+        name: "rest".into(),
+        parts: [a.into(), b.into()],
+        friction: 0.3,
+        stiffness: None,
+    }
+}
+
+#[test]
+fn contacts_parse_and_check() {
+    let mut study = example();
+    study.contacts = vec![contact("collar", "board")];
+    study.validate().unwrap();
+    let again = Study::from_json(&study.to_json().unwrap()).unwrap();
+    assert_eq!(again.contacts, study.contacts);
+
+    let json = r#"{"name": "c", "parts": ["board", "collar"]}"#;
+    let c: Contact = serde_json::from_str(json).unwrap();
+    assert_eq!(c.friction, 0.0);
+    assert_eq!(c.stiffness, None);
+
+    type Breaker = fn(&mut Study);
+    let cases: Vec<(Breaker, &str)> = vec![
+        (
+            |s| s.contacts = vec![contact("collar", "shelf")],
+            "part `shelf`",
+        ),
+        (|s| s.contacts = vec![contact("collar", "COLLAR")], "twice"),
+        (
+            |s| s.contacts = vec![contact("collar", "board"), contact("board", "collar")],
+            "two contacts",
+        ),
+        (
+            |s| {
+                let mut b = contact("board", "collar");
+                b.name = "other".into();
+                s.contacts = vec![contact("collar", "board"), b];
+            },
+            "in two contacts",
+        ),
+        (
+            |s| {
+                let mut c = contact("collar", "board");
+                c.friction = -0.1;
+                s.contacts = vec![c];
+            },
+            "friction",
+        ),
+        (
+            |s| {
+                let mut c = contact("collar", "board");
+                c.stiffness = Some(0.0);
+                s.contacts = vec![c];
+            },
+            "stiffness",
+        ),
+        (
+            |s| {
+                let mut c = contact("collar", "board");
+                c.name = "2x".into();
+                s.contacts = vec![c];
+            },
+            "must start with a letter",
+        ),
+    ];
+    for (i, (breaker, expected)) in cases.into_iter().enumerate() {
+        let mut s = example();
+        breaker(&mut s);
+        let e = s.validate().unwrap_err().to_string();
+        assert!(e.contains(expected), "case {i}: `{e}` lacks `{expected}`");
+    }
+}

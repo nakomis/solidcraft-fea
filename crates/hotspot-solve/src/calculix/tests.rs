@@ -270,5 +270,142 @@ fn faces_off_the_solids_are_ignored() {
         within: None,
     }]);
     assert!(deck::select(&study, &mesh).is_err());
-    assert!(deck::write_deck(&study, &mesh, &[]).is_err());
+    assert!(deck::write_deck(&study, &mesh, &[], &[]).is_err());
+}
+
+fn tiny_with_contact(friction: f64) -> Study {
+    let mut study = tiny();
+    study.contacts = vec![hotspot_study::Contact {
+        name: "rest".into(),
+        parts: ["pad".into(), "beam".into()],
+        friction,
+        stiffness: None,
+    }];
+    study.validate().unwrap();
+    study
+}
+
+fn part_nodes(mesh: &mesh_inp::Mesh, part: usize) -> std::collections::HashSet<u64> {
+    mesh.set_elements(&geo::part_group(part))
+        .into_iter()
+        .filter(|e| e.kind.is_solid())
+        .flat_map(|e| e.nodes.iter().copied())
+        .collect()
+}
+
+#[test]
+fn contact_unglues_the_parts_on_matching_faces() {
+    let study = tiny_with_contact(0.3);
+    let mut mesh = mesh_inp::read_mesh(MESH).unwrap();
+    let before = mesh.nodes.len();
+    let shared = part_nodes(&mesh, 0)
+        .intersection(&part_nodes(&mesh, 1))
+        .count();
+    assert!(shared > 0, "the fixture's parts are bonded");
+
+    let pairs = contact::split(&study, &mut mesh).unwrap();
+    let [pair] = pairs.as_slice() else {
+        panic!("one pair")
+    };
+    // The pad sits on the beam over 10 × 10 mm.
+    assert!((pair.area_mm2 - 100.0).abs() < 1e-6, "{}", pair.area_mm2);
+    assert_eq!(pair.slave.len(), pair.master.len());
+    assert_eq!(pair.split_nodes, shared);
+    assert_eq!(mesh.nodes.len(), before + shared);
+    // No node is used by both parts any more, and every element still has its nodes.
+    assert_eq!(
+        part_nodes(&mesh, 0)
+            .intersection(&part_nodes(&mesh, 1))
+            .count(),
+        0
+    );
+    for e in mesh.elements.iter().filter(|e| e.kind.is_solid()) {
+        assert!(e.nodes.iter().all(|n| mesh.position(*n).is_some()));
+    }
+    mesh.check_node_order().unwrap();
+    // Each slave face (on the pad) sits exactly on its master face (on the beam), at z = 10.
+    let corners = |(element, face): (u64, u8)| -> Vec<[i64; 3]> {
+        let e = mesh.element(element).unwrap();
+        let (_, idx) = contact::TET_FACES[usize::from(face) - 1];
+        let mut c: Vec<[i64; 3]> = idx
+            .iter()
+            .map(|i| {
+                mesh.position(e.nodes[*i])
+                    .unwrap()
+                    .map(|v| (v * 1e6).round() as i64)
+            })
+            .collect();
+        c.sort_unstable();
+        c
+    };
+    for (s, m) in pair.slave.iter().zip(&pair.master) {
+        let (cs, cm) = (corners(*s), corners(*m));
+        assert_eq!(cs, cm);
+        assert!(cs.iter().all(|p| p[2] == 10_000_000));
+    }
+    // The pad's elements own the slave faces, the beam's the master faces.
+    let pad: std::collections::HashSet<u64> = mesh.sets["PART2"].iter().copied().collect();
+    assert!(pair.slave.iter().all(|(e, _)| pad.contains(e)));
+    assert!(pair.master.iter().all(|(e, _)| !pad.contains(e)));
+    // Default stiffness: 10 × the softer part's modulus.
+    let softer = study
+        .parts
+        .iter()
+        .map(|p| p.material.youngs_modulus)
+        .fold(f64::INFINITY, f64::min);
+    assert_eq!(pair.stiffness, 10.0 * softer);
+}
+
+#[test]
+fn contact_deck_has_the_pair_and_a_nonlinear_step() {
+    let study = tiny_with_contact(0.3);
+    let mut mesh = mesh_inp::read_mesh(MESH).unwrap();
+    let selections = deck::select(&study, &mesh).unwrap();
+    let pairs = contact::split(&study, &mut mesh).unwrap();
+    let d = deck::write_deck(&study, &mesh, &selections, &pairs).unwrap();
+    for wanted in [
+        "*SURFACE, NAME=SREST_SLAVE, TYPE=ELEMENT",
+        "*SURFACE, NAME=SREST_MASTER, TYPE=ELEMENT",
+        "*SURFACE INTERACTION, NAME=IREST",
+        "*SURFACE BEHAVIOR, PRESSURE-OVERCLOSURE=LINEAR",
+        "*FRICTION",
+        "*CONTACT PAIR, INTERACTION=IREST, TYPE=NODE TO SURFACE\nSREST_SLAVE, SREST_MASTER",
+        "*STEP, INC=200\n*STATIC\n0.1, 1.0, 1e-5, 0.25",
+    ] {
+        assert!(d.contains(wanted), "deck lacks `{wanted}`");
+    }
+    // The pair comes before the step, and every face line names a real element and face.
+    assert!(d.find("*CONTACT PAIR").unwrap() < d.find("*STEP").unwrap());
+    let faces = d
+        .lines()
+        .filter(|l| {
+            l.ends_with(", S1") || l.ends_with(", S2") || l.ends_with(", S3") || l.ends_with(", S4")
+        })
+        .count();
+    assert_eq!(faces, pairs[0].slave.len() + pairs[0].master.len());
+
+    // Frictionless: no *FRICTION; no contacts: the plain linear step.
+    let frictionless = tiny_with_contact(0.0);
+    let mut mesh = mesh_inp::read_mesh(MESH).unwrap();
+    let pairs = contact::split(&frictionless, &mut mesh).unwrap();
+    let d = deck::write_deck(&frictionless, &mesh, &selections, &pairs).unwrap();
+    assert!(!d.contains("*FRICTION"));
+    let plain = deck::write_deck(
+        &tiny(),
+        &mesh_inp::read_mesh(MESH).unwrap(),
+        &selections,
+        &[],
+    )
+    .unwrap();
+    assert!(plain.contains("*STEP\n*STATIC\n") && !plain.contains("CONTACT"));
+}
+
+#[test]
+fn contact_between_parts_that_dont_touch_is_refused() {
+    let study = tiny_with_contact(0.3);
+    // Empty the pad's element set: the beam then shares no nodes with it.
+    let mut mesh = mesh_inp::read_mesh(MESH).unwrap();
+    mesh.sets.insert("PART2".into(), Vec::new());
+    let e = contact::split(&study, &mut mesh).unwrap_err().to_string();
+    assert!(e.contains("don't touch"), "{e}");
 }
